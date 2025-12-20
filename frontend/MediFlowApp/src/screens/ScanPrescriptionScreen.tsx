@@ -138,47 +138,27 @@ const ScanPrescriptionScreen = () => {
 
   const processImage = async (uri: string) => {
     setIsProcessing(true);
-    setProcessingStep('Extracting text...');
+    setProcessingStep('Analyzing prescription...');
 
     try {
-      // Simulate processing
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      
-      // Mock extracted data for testing
-      const mockMedication: ExtractedMedication = {
-        name: 'Amoxicillin',
-        dosage: '500mg',
-        frequency: '3 times daily',
-        duration: '10 days',
-        instructions: 'Take with food',
-        timing: [
-          { time: '08:00', label: 'Morning' },
-          { time: '14:00', label: 'Afternoon' },
-          { time: '20:00', label: 'Evening' },
-        ],
-      };
+      // Call the backend API for analysis
+      const response = await apiService.analyzePrescription();
 
-      setMedications([mockMedication]);
-      setConfidence(0.85);
-      setProcessingStep('');
-      setIsProcessing(false);
-      
-      Alert.alert(
-        'Prescription Scanned',
-        `Found: ${mockMedication.name} ${mockMedication.dosage}`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { 
-            text: 'Add Medication', 
-            onPress: () => navigation.navigate('Medications' as any, { 
-              scannedMedication: mockMedication 
-            })
-          },
-        ]
-      );
+      if (response.data.success) {
+        const medicines = response.data.data.medicines;
+        setMedications(medicines);
+        setConfidence(0.95); // Mock confidence for demo
+        setProcessingStep('');
+        setIsProcessing(false);
+
+        // Navigate to Result screen with the medicines
+        navigation.navigate('Result', { medicines });
+      } else {
+        throw new Error('Analysis failed');
+      }
     } catch (error) {
       console.error('Processing error:', error);
-      Alert.alert('Error', 'Failed to process prescription');
+      Alert.alert('Error', 'Failed to analyze prescription');
       setIsProcessing(false);
       setProcessingStep('');
     }

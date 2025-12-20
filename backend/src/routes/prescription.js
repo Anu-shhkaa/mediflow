@@ -1,11 +1,12 @@
+// routes/prescription.js - SHOULD BE ONLY THIS
 const express = require('express');
 const router = express.Router();
 const Prescription = require('../models/Prescription');
-const auth = require('../middleware/auth');
+const { authenticate } = require('../middleware/auth');
 const axios = require('axios');
 
 // Upload and parse prescription
-router.post('/upload', auth, async (req, res) => {
+router.post('/upload', authenticate, async (req, res) => {
     try {
         const { imageBase64 } = req.body;
         const userId = req.user.id;
@@ -46,7 +47,7 @@ router.post('/upload', auth, async (req, res) => {
 });
 
 // Get all prescriptions for user
-router.get('/user', auth, async (req, res) => {
+router.get('/user', authenticate, async (req, res) => {
     try {
         const prescriptions = await Prescription.find({ user: req.user.id })
             .sort({ date: -1 });

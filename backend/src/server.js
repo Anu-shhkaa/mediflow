@@ -4,19 +4,20 @@ const helmet = require('helmet');
 const compression = require('compression');
 const morgan = require('morgan');
 const path = require('path');
-require('dotenv').config();
+require('dotenv').config({ path: '../.env' });
+
 
 // Import configurations
-const config = require('./src/config');
-const logger = require('./src/utils/logger');
-const connectDB = require('./src/config/database');
+const config = require('./config/index.js');
+const logger = require('./utils/logger');
+const connectDB = require('./config/database');
 
 // Import routes
-const authRoutes = require('./src/routes/auth');
-const prescriptionRoutes = require('./src/routes/prescriptions');
-const medicationRoutes = require('./src/routes/medications');
-const aiRoutes = require('./src/routes/ai');
-const reminderRoutes = require('./src/routes/reminders');
+const authRoutes = require('./routes/auth');
+const prescriptionRoutes = require('./routes/prescription');
+const medicationRoutes = require('./routes/medication');
+const aiRoutes = require('./routes/ai');
+const reminderRoutes = require('./routes/reminders');
 
 // Create Express app
 const app = express();
@@ -49,10 +50,12 @@ app.use(cors({
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
-app.use(morgan('combined', { stream: logger.stream }));
 
-// Request logging
+// Request logging middleware (use it BEFORE routes)
 app.use(logger.requestLogger);
+
+// Morgan HTTP logging
+app.use(morgan('combined', { stream: logger.stream }));
 
 // API Routes
 app.use('/api/v1/auth', authRoutes);
@@ -143,7 +146,7 @@ app.get('/api/v1/docs', (req, res) => {
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // 404 handler
-app.use('*', (req, res) => {
+app.use((req, res) => {
   res.status(404).json({
     success: false,
     error: 'Endpoint not found',
@@ -152,13 +155,22 @@ app.use('*', (req, res) => {
   });
 });
 
-// Error handling middleware
-app.use(logger.errorLogger);
+
+// Error handling middleware - MUST be last, after all other middleware and routes
 app.use((err, req, res, next) => {
+  // Log the error
+  logger.error({
+    message: err.message,
+    stack: err.stack,
+    url: req.originalUrl,
+    method: req.method,
+    ip: req.ip,
+    user: req.user ? req.user.id : 'anonymous'
+  });
+  
   const statusCode = err.statusCode || 500;
   const message = err.message || 'Internal server error';
   
-  // Don't expose stack trace in production
   const stack = config.app.env === 'development' ? err.stack : undefined;
   
   res.status(statusCode).json({

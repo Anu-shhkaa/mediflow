@@ -7,6 +7,7 @@ import { AuthProvider } from './src/services/auth/auth.context';
 import { theme } from './src/config/theme';
 import { navigationRef } from './src/config/navigation';
 
+
 // Import all screens
 import SplashScreen from './src/screens/SplashScreen'; // Added this
 import LoginScreen from './src/screens/LoginScreen';
@@ -19,6 +20,8 @@ import VoiceAssistantScreen from './src/screens/VoiceAssistantScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
 import ResetPasswordScreen from './src/screens/ResetPasswordScreen';
+import ResultScreen from './src/screens/ResultScreen';       // <-- Add this
+import HistoryScreen from './src/screens/HistoryScreen'; 
 
 const Stack = createNativeStackNavigator();
 
@@ -54,13 +57,23 @@ export default function App() {
               component={MedicationDetailsScreen}
               options={{ headerShown: true, title: 'Medication Details' }}
             />
-            <Stack.Screen 
-              name="ScanPrescription" 
+            <Stack.Screen
+              name="ScanPrescription"
               component={ScanPrescriptionScreen}
               options={{ headerShown: true, title: 'Scan Prescription' }}
             />
-            <Stack.Screen 
-              name="VoiceAssistant" 
+            <Stack.Screen
+              name="Result"
+              component={ResultScreen}
+              options={{ headerShown: true, title: 'Analysis Result' }}
+            />
+            <Stack.Screen
+              name="History"
+              component={HistoryScreen}
+              options={{ headerShown: true, title: 'History' }}
+            />
+            <Stack.Screen
+              name="VoiceAssistant"
               component={VoiceAssistantScreen}
               options={{ headerShown: true, title: 'Voice Assistant' }}
             />

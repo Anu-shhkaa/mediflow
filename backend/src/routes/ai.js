@@ -3,10 +3,32 @@ const router = express.Router();
 const authMiddleware = require('../middleware/auth');
 const User = require('../models/User');
 const Medication = require('../models/Medication');
-const AIService = require('../services/aiService');
+// const AIService = require('../services/aiService');
 const TranslationService = require('../services/translationService');
 const logger = require('../utils/logger');
-
+const AIService = {
+  answerMedicationQuestion: async (question, context) => {
+    return {
+      answer: "AI service is temporarily unavailable. Please try again later.",
+      source: "fallback",
+      confidence: 0
+    };
+  },
+  checkInteractions: async (medications) => {
+    return [];
+  },
+  getMedicationInfo: async (name, language) => {
+    return {
+      description: "Information temporarily unavailable",
+      dosage: "Consult your doctor",
+      sideEffects: ["Unknown"],
+      precautions: ["Consult healthcare provider"]
+    };
+  },
+  getEmergencyAdvice: async (context) => {
+    return "Please contact emergency services immediately for urgent medical concerns.";
+  }
+};
 // All routes require authentication
 router.use(authMiddleware.authenticate);
 
@@ -287,3 +309,4 @@ router.post('/emergency-assistant', async (req, res) => {
 });
 
 module.exports = router;
+

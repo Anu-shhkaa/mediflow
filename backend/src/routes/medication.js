@@ -1,11 +1,11 @@
+// routes/medication.js - CLEAN VERSION
 const express = require('express');
 const router = express.Router();
 const Medication = require('../models/Medication');
-const auth = require('../middleware/auth');
-const axios = require('axios');
+const { authenticate } = require('../middleware/auth');
 
 // Add medication from prescription
-router.post('/add', auth, async (req, res) => {
+router.post('/add', authenticate, async (req, res) => {
     try {
         const medicationData = req.body;
         medicationData.user = req.user.id;
@@ -31,7 +31,7 @@ router.post('/add', auth, async (req, res) => {
 });
 
 // Get current medications
-router.get('/current', auth, async (req, res) => {
+router.get('/current', authenticate, async (req, res) => {
     try {
         const medications = await Medication.find({
             user: req.user.id,
@@ -44,7 +44,7 @@ router.get('/current', auth, async (req, res) => {
 });
 
 // Mark medication as taken
-router.post('/:id/taken', auth, async (req, res) => {
+router.post('/:id/taken', authenticate, async (req, res) => {
     try {
         const { time } = req.body;
         const medication = await Medication.findById(req.params.id);
