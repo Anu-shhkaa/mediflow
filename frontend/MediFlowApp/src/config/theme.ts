@@ -1,41 +1,58 @@
-import { DefaultTheme } from 'react-native-paper';
+import { MD3LightTheme as DefaultTheme } from 'react-native-paper';
 
 export const theme = {
+
   ...DefaultTheme,
+  roundness: 8,
   colors: {
     ...DefaultTheme.colors,
-    primary: '#4CAF50',
-    accent: '#2196F3',
+
+    primary: '#2196F3',
+    secondary: '#FF4081',
     background: '#F5F5F5',
     surface: '#FFFFFF',
     error: '#F44336',
     text: '#212121',
-    disabled: '#9E9E9E',
-    placeholder: '#757575',
+    accent: '#03DAC6',       // add this
+    textDisabled: '#BDBDBD', // add this
+    disabled: '#BDBDBD',
+    placeholder: '#9E9E9E',
     backdrop: 'rgba(0, 0, 0, 0.5)',
-    notification: '#FF9800',
-    success: '#4CAF50',
+    notification: '#FF4081',
+
+    // ✅ Custom colors used in app
+    textSecondary: '#757575',
+    border: '#E0E0E0',
     warning: '#FF9800',
+    success: '#4CAF50',
     info: '#2196F3',
+    emergency: '#F44336',
+    primaryLight: '#E3F2FD',
+    primaryDark: '#1976D2',
   },
-  fonts: {
-    ...DefaultTheme.fonts,
-    regular: {
-      fontFamily: 'System',
-      fontWeight: '400' as '400',
+  shadows: {
+    small: {
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.1,
+      shadowRadius: 4,
+      elevation: 2,
     },
     medium: {
-      fontFamily: 'System',
-      fontWeight: '500' as '500',
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 6,
+      elevation: 4,
     },
-    light: {
-      fontFamily: 'System',
-      fontWeight: '300' as '300',
-    },
-    thin: {
-      fontFamily: 'System',
-      fontWeight: '100' as '100',
+    large: {
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.2,
+      shadowRadius: 8,
+      elevation: 6,
     },
   },
-  roundness: 8,
 };
+
+export type AppTheme = typeof theme;

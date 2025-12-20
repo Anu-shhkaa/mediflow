@@ -1,105 +1,148 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useState } from 'react';
+import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { TextInput, Button, Title, Paragraph, Snackbar } from 'react-native-paper';
+import { useAuth } from '../services/useAuth';
+
+import { theme } from '../config/theme';
+import { VALIDATION } from '../config/constants';
 import { useNavigation } from '@react-navigation/native';
 
+
 const LoginScreen = () => {
-  const navigation = useNavigation();
+  const { login, isLoading } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
+  const navigation = useNavigation<any>();
+
+  const handleLogin = async () => {
+    if (!email || !password) {
+      setError('Please enter email and password');
+      return;
+    }
+
+    if (!VALIDATION.EMAIL_REGEX.test(email)) {
+      setError('Please enter a valid email');
+      return;
+    }
+
+    try {
+      await login(email, password);
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.logo}>🏥</Text>
-        <Text style={styles.title}>MediFlow</Text>
-        <Text style={styles.subtitle}>Login to Continue</Text>
-      </View>
-      
-      <View style={styles.form}>
-        <TouchableOpacity 
-          style={styles.demoButton}
-          onPress={() => {
-            // @ts-ignore
-            navigation.navigate('Home');
-          }}
-        >
-          <Text style={styles.demoButtonText}>👤 Use Demo Account</Text>
-        </TouchableOpacity>
-        
-        <TouchableOpacity 
-          style={styles.skipButton}
-          onPress={() => {
-            // @ts-ignore
-            navigation.navigate('Home');
-          }}
-        >
-          <Text style={styles.skipButtonText}>Skip Login (Demo Mode)</Text>
-        </TouchableOpacity>
-      </View>
-      
-      <Text style={styles.footer}>
-        For Hack The Flame 2025 Demo
-      </Text>
-    </View>
+    <KeyboardAvoidingView 
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={styles.container}
+    >
+      <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <View style={styles.logoContainer}>
+          <Title style={styles.title}>MediFlow</Title>
+          <Paragraph style={styles.subtitle}>Your Health, Effortlessly Connected</Paragraph>
+        </View>
+
+        <View style={styles.formContainer}>
+          <TextInput
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            mode="outlined"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            style={styles.input}
+          />
+
+          <TextInput
+            label="Password"
+            value={password}
+            onChangeText={setPassword}
+            mode="outlined"
+            secureTextEntry={!showPassword}
+            right={
+              <TextInput.Icon 
+                icon={showPassword ? "eye-off" : "eye"} 
+                onPress={() => setShowPassword(!showPassword)}
+              />
+            }
+            style={styles.input}
+          />
+
+          <Button
+            mode="contained"
+            onPress={handleLogin}
+            loading={isLoading}
+            disabled={isLoading}
+            style={styles.button}
+          >
+            Login
+          </Button>
+
+          <Button
+            mode="text"
+            onPress={() => navigation.navigate('Register')}
+            style={styles.secondaryButton}
+          >
+            Don't have an account? Sign up
+          </Button>
+        </View>
+      </ScrollView>
+
+      <Snackbar
+        visible={!!error}
+        onDismiss={() => setError('')}
+        duration={3000}
+        action={{
+          label: 'OK',
+          onPress: () => setError(''),
+        }}
+      >
+        {error}
+      </Snackbar>
+    </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.colors.background,
   },
-  header: {
-    backgroundColor: '#4CAF50',
-    padding: 40,
+  scrollContainer: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: 20,
+  },
+  logoContainer: {
     alignItems: 'center',
-  },
-  logo: {
-    fontSize: 60,
-    marginBottom: 10,
+    marginBottom: 40,
   },
   title: {
     fontSize: 36,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: theme.colors.primary,
+    marginBottom: 8,
   },
   subtitle: {
     fontSize: 16,
-    color: '#FFFFFF',
-    marginTop: 5,
-    opacity: 0.9,
-  },
-  form: {
-    padding: 30,
-    flex: 1,
-  },
-  demoButton: {
-    backgroundColor: '#2196F3',
-    padding: 15,
-    borderRadius: 10,
-    alignItems: 'center',
-    marginBottom: 15,
-  },
-  demoButtonText: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  skipButton: {
-    backgroundColor: '#F5F5F5',
-    padding: 15,
-    borderRadius: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#DDD',
-  },
-  skipButtonText: {
-    color: '#666',
-    fontSize: 16,
-  },
-  footer: {
+    color: theme.colors.textSecondary,
     textAlign: 'center',
-    padding: 20,
-    color: '#999',
-    fontSize: 14,
+  },
+  formContainer: {
+    width: '100%',
+  },
+  input: {
+    marginBottom: 16,
+  },
+  button: {
+    marginTop: 8,
+    paddingVertical: 8,
+  },
+  secondaryButton: {
+    marginTop: 16,
   },
 });
 

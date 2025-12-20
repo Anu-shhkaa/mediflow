@@ -1,228 +1,560 @@
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  RefreshControl,
+  SafeAreaView,
+  Platform,
+} from 'react-native';
+import { 
+  Card, 
+  Title, 
+  Paragraph, 
+  Button, 
+  IconButton, 
+  Chip,
+  Divider,
+  FAB,
+} from 'react-native-paper';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
+import moment from 'moment';
+
+// Import hooks and services
+import { Medication as MedType } from '../hooks/useMedications'; // import the type
+import { Medication, Interaction } from '../types/medication.types';
+
+import { useAuth } from '../services/useAuth';
+import { useMedications } from '../hooks/useMedications';
+import { useNotifications } from '../hooks/useNotifications';
+import { NavigationHelper } from '../config/navigation';
+import { theme } from '../config/theme';
+import { ROUTES, MEDICATION_CONFIG, INTERACTION_SEVERITY } from '../config/constants';
+
+import { formatTime, getGreeting } from '../utils/formatters';
+
+// Import components
+import MedicationCard from '../components/medication/MedicationCard';
+import EmptyState from '../components/common/EmptyState';
+import Loader from '../components/common/Loader';
+
+// Define proper interfaces based on your data structure
+// interface Interaction {
+//   type: string;
+//   message: string;
+//   severity: string;
+// }
+
+// Extend MedType to include all required properties for MedicationCard
+// interface MedicationWithExtras extends MedType{
+//   userId: string;
+//   createdAt: string;
+//   updatedAt: string;
+//   interactions?: Interaction[];
+// }
+
+interface NextDose {
+  medication: string;
+  time: string;
+  dosage: string;
+  medicationId: string;
+}
+
+interface InteractionAlert {
+  medication: string;
+  type: string;
+  message: string;
+  severity: string;
+}
+
+interface User {
+  id: string;
+  email: string;
+  personalInfo?: {
+    name?: string;
+    age?: number;
+  };
+}
+
+interface Reminder {
+  title: string;
+  time: string;
+}
 
 const HomeScreen = () => {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation();
+  const { user } = useAuth();
+  const { medications, isLoading, fetchMedications } = useMedications();
+  const { upcomingReminders } = useNotifications();
+  
+  const [refreshing, setRefreshing] = useState(false);
+  const [todaysMedications, setTodaysMedications] = useState<Medication[]>([]);
 
-  const features = [
-    { id: 1, title: 'Scan Rx', icon: '📸', screen: 'Scan', color: '#4CAF50' },
-    { id: 2, title: 'Voice Help', icon: '🗣️', screen: 'VoiceAssistant', color: '#2196F3' },
-    { id: 3, title: 'Medications', icon: '💊', screen: 'Medications', color: '#FF9800' },
-    { id: 4, title: 'Emergency', icon: '🆘', action: 'emergency', color: '#F44336' },
-  ];
+  const [nextDose, setNextDose] = useState<NextDose | null>(null);
+  const [interactionAlerts, setInteractionAlerts] = useState<InteractionAlert[]>([]);
+  
+  useEffect(() => {
+    if (medications.length > 0) {
+      calculateNextDose();
+      filterTodaysMedications();
+      checkInteractions();
+    }
+  }, [medications]);
 
-  const medications = [
-    { id: 1, name: 'Paracetamol', dose: '500mg', time: '14:00' },
-    { id: 2, name: 'Vitamin D', dose: '1000IU', time: '08:00' },
-    { id: 3, name: 'Metformin', dose: '500mg', time: '20:00' },
-  ];
-
-  const showEmergency = () => {
-    alert('Emergency Information:\n\nName: Demo User\nAge: 70\nMedications: Paracetamol\nEmergency Contact: 9876543210\nAllergies: None');
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchMedications();
+    setRefreshing(false);
   };
 
-  return (
-    <ScrollView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>Good Morning!</Text>
-          <Text style={styles.userName}>Demo User (70)</Text>
-        </View>
-        <Text style={styles.avatar}>👴</Text>
-      </View>
+  const calculateNextDose = () => {
+    const now = moment();
+    let nextDoseFound: NextDose | null = null;
 
-      {/* Next Dose */}
-      <View style={styles.nextDoseCard}>
-        <Text style={styles.nextDoseTitle}>Next Dose</Text>
-        <Text style={styles.nextDoseTime}>14:00</Text>
-        <Text style={styles.medicationName}>Paracetamol 500mg</Text>
-      </View>
+    medications.forEach((medication) => {
+      // Cast to Medication to ensure we have the right type
+      const med = medication as Medication;
+      med.timing?.forEach((schedule) => {
+        if (!schedule.taken) {
+          const doseTime = moment(schedule.time, "HH:mm");
+          if (doseTime.isAfter(now)) {
+            if (!nextDoseFound || doseTime.isBefore(moment(nextDoseFound.time, "HH:mm"))) {
+              nextDoseFound = {
+                medication: med.name,
+                time: schedule.time,
+                dosage: `${med.dosage.value} ${med.dosage.unit}`,
+                medicationId: med.id,
+              };
+            }
+          }
+        }
+      });
+    });
 
-      {/* Quick Actions */}
+    setNextDose(nextDoseFound);
+  };
+
+  const filterTodaysMedications = () => {
+    const today = moment().format('YYYY-MM-DD');
+    const todaysMeds = medications
+      .filter(med => {
+        const medObj = med as Medication;
+        const startDate = moment(medObj.startDate);
+        const endDate = medObj.endDate ? moment(medObj.endDate) : null;
+        return startDate.isSameOrBefore(today) && (!endDate || endDate.isSameOrAfter(today));
+      })
+      .map(med => med as Medication); // Cast to exact type
+  
+    setTodaysMedications(todaysMeds);
+  };
+  
+  const checkInteractions = () => {
+    const alerts: InteractionAlert[] = [];
+    
+    medications.forEach(med => {
+      const medObj = med as Medication;
+      medObj.interactions?.forEach((interaction: Interaction) => {
+        if (interaction.severity === "high") {
+          alerts.push({
+            medication: medObj.name,
+            type: interaction.type,
+            message: interaction.description, // now use description from imported type
+            severity: interaction.severity,
+          });
+        }
+      });
+      
+    });
+    
+    setInteractionAlerts(alerts);
+  };
+
+  const quickActions = [
+    {
+      id: 1,
+      title: 'Scan Rx',
+      icon: 'camera',
+      color: theme.colors.primary,
+      onPress: () => NavigationHelper.toScanPrescription(),
+    },
+    {
+      id: 2,
+      title: 'Add Med',
+      icon: 'pill',
+      color: theme.colors.secondary,
+      onPress: () => NavigationHelper.toAddMedication(),
+    },
+    {
+      id: 3,
+      title: 'Voice Help',
+      icon: 'microphone',
+      color: theme.colors.info,
+      onPress: () => NavigationHelper.toVoiceAssistant(),
+    },
+    {
+      id: 4,
+      title: 'Emergency',
+      icon: 'card-account-details',
+      color: theme.colors.emergency,
+      onPress: () => NavigationHelper.toEmergencyCard(),
+    },
+  ];
+
+  const renderGreeting = () => (
+    <View style={styles.greetingContainer}>
+      <View>
+        <Text style={styles.greetingText}>{getGreeting()},</Text>
+        <Text style={styles.userName}>{user?.personalInfo?.name || 'User'}</Text>
+      </View>
+      <IconButton
+        icon="account-circle"
+        size={40}
+        onPress={() => NavigationHelper.toProfile()}
+        iconColor={theme.colors.primary}
+      />
+    </View>
+  );
+
+  const renderNextDoseCard = () => {
+    if (!nextDose) return null;
+    
+    return (
+      <Card style={styles.nextDoseCard} mode="elevated">
+        <Card.Content>
+          <View style={styles.nextDoseHeader}>
+            <Icon name="clock-alert" size={24} color={theme.colors.warning} />
+            <Title style={styles.nextDoseTitle}>Next Dose</Title>
+          </View>
+          <View style={styles.nextDoseContent}>
+            <Text style={styles.medicationName}>{nextDose.medication}</Text>
+            <Text style={styles.doseTime}>{formatTime(nextDose.time)}</Text>
+            <Text style={styles.dosage}>{nextDose.dosage}</Text>
+          </View>
+          <Button
+            mode="contained"
+            onPress={() => 
+              NavigationHelper.toMedicationDetails(nextDose.medicationId)
+            }
+            style={styles.viewButton}
+          >
+            View Details
+          </Button>
+        </Card.Content>
+      </Card>
+    );
+  };
+
+  const renderQuickActions = () => (
+    <View style={styles.section}>
       <Text style={styles.sectionTitle}>Quick Actions</Text>
       <View style={styles.quickActions}>
-        {features.map((feature) => (
+        {quickActions.map(action => (
           <TouchableOpacity
-            key={feature.id}
+            key={action.id}
             style={styles.actionButton}
-            onPress={() => 
-              feature.action 
-                ? showEmergency() 
-                : navigation.navigate(feature.screen)
-            }
+            onPress={action.onPress}
           >
-            <View style={[styles.actionIcon, { backgroundColor: feature.color }]}>
-              <Text style={styles.actionIconText}>{feature.icon}</Text>
+            <View style={[styles.actionIcon, { backgroundColor: action.color }]}>
+              <Icon name={action.icon} size={24} color="#FFF" />
             </View>
-            <Text style={styles.actionText}>{feature.title}</Text>
+            <Text style={styles.actionText}>{action.title}</Text>
           </TouchableOpacity>
         ))}
       </View>
+    </View>
+  );
 
-      {/* Current Medications */}
-      <Text style={styles.sectionTitle}>Current Medications</Text>
-      {medications.map((med) => (
-        <View key={med.id} style={styles.medicationCard}>
-          <View style={styles.medicationInfo}>
-            <Text style={styles.medName}>{med.name}</Text>
-            <Text style={styles.medDose}>{med.dose}</Text>
-          </View>
-          <Text style={styles.medTime}>{med.time}</Text>
-        </View>
-      ))}
+  const renderTodaysMedications = () => {
+    if (todaysMedications.length === 0) {
+      return (
+        <EmptyState
+          icon="pill"
+          title="No Medications Today"
+          description="Add medications to get started"
+          actionText="Add Medication"
+          onAction={() => NavigationHelper.toAddMedication()}
+        />
+      );
+    }
 
-      {/* Interaction Warning */}
-      <View style={styles.warningCard}>
-        <Text style={styles.warningIcon}>⚠️</Text>
-        <View style={styles.warningText}>
-          <Text style={styles.warningTitle}>Food Interaction Alert</Text>
-          <Text style={styles.warningMessage}>Avoid dairy with antibiotics</Text>
+    return (
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Today's Medications</Text>
+          <Button
+            mode="text"
+            onPress={() => NavigationHelper.toMedications()}
+            compact
+          >
+            View All
+          </Button>
         </View>
+        {todaysMedications.slice(0, 3).map(medication => (
+          <MedicationCard
+            key={medication.id}
+            medication={medication} // Now properly typed as Medication
+            onPress={() => NavigationHelper.toMedicationDetails(medication.id)}
+          />
+        ))}
       </View>
-    </ScrollView>
+    );
+  };
+
+  const renderInteractionAlerts = () => {
+    if (interactionAlerts.length === 0) return null;
+    
+    return (
+      <Card style={styles.warningCard} mode="outlined">
+        <Card.Content>
+          <View style={styles.warningHeader}>
+            <Icon name="alert-circle" size={24} color={theme.colors.error} />
+            <Title style={styles.warningTitle}>Interaction Alert</Title>
+          </View>
+          {interactionAlerts.slice(0, 2).map((alert, index) => (
+            <View key={index} style={styles.alertItem}>
+              <Icon name="alert" size={16} color={theme.colors.error} />
+              <Paragraph style={styles.alertText}>{alert.message}</Paragraph>
+            </View>
+          ))}
+          {interactionAlerts.length > 2 && (
+            <Button
+              mode="text"
+              onPress={() => NavigationHelper.toInteractionCheck()}
+              compact
+            >
+              View {interactionAlerts.length - 2} more alerts
+            </Button>
+          )}
+        </Card.Content>
+      </Card>
+    );
+  };
+
+  if (isLoading) {
+    return <Loader />;
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScrollView
+        style={styles.scrollView}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {renderGreeting()}
+        
+        {renderNextDoseCard()}
+        
+        {renderQuickActions()}
+        
+        <Divider style={styles.divider} />
+        
+        {renderTodaysMedications()}
+        
+        {renderInteractionAlerts()}
+        
+        {/* Upcoming Reminders */}
+        {upcomingReminders.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Upcoming Reminders</Text>
+            {upcomingReminders.slice(0, 3).map((reminder: Reminder, index: number) => (
+              <Card key={index} style={styles.reminderCard}>
+                <Card.Content style={styles.reminderContent}>
+                  <Icon name="bell" size={20} color={theme.colors.primary} />
+                  <View style={styles.reminderText}>
+                    <Text style={styles.reminderTitle}>{reminder.title}</Text>
+                    <Text style={styles.reminderTime}>
+                      {formatTime(reminder.time)}
+                    </Text>
+                  </View>
+                </Card.Content>
+              </Card>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+      
+      <FAB
+        style={styles.fab}
+        icon="plus"
+        onPress={() => NavigationHelper.toScanPrescription()}
+        color="#FFF"
+      />
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: theme.colors.background,
   },
-  header: {
+  scrollView: {
+    flex: 1,
+  },
+  greetingContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
-    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === 'ios' ? 8 : 16,
+    paddingBottom: 16,
+    backgroundColor: theme.colors.surface,
   },
-  greeting: {
-    fontSize: 14,
-    color: '#666',
+  greetingText: {
+    fontSize: 16,
+    color: theme.colors.textSecondary,
   },
   userName: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#333',
-  },
-  avatar: {
-    fontSize: 40,
+    color: theme.colors.text,
   },
   nextDoseCard: {
-    backgroundColor: '#FFF3E0',
-    margin: 15,
-    padding: 20,
-    borderRadius: 10,
+    margin: 16,
+    backgroundColor: theme.colors.primaryLight,
+    borderLeftWidth: 4,
+    borderLeftColor: theme.colors.primary,
+  },
+  nextDoseHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 12,
   },
   nextDoseTitle: {
-    fontSize: 16,
-    color: '#E65100',
-    fontWeight: '600',
+    marginLeft: 8,
+    fontSize: 18,
+    color: theme.colors.primaryDark,
   },
-  nextDoseTime: {
-    fontSize: 48,
-    fontWeight: 'bold',
-    color: '#FF9800',
-    marginVertical: 10,
+  nextDoseContent: {
+    alignItems: 'center',
+    paddingVertical: 8,
   },
   medicationName: {
-    fontSize: 18,
-    color: '#333',
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: theme.colors.text,
+    marginBottom: 4,
+  },
+  doseTime: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: theme.colors.primary,
+    marginVertical: 8,
+  },
+  dosage: {
+    fontSize: 16,
+    color: theme.colors.textSecondary,
+    marginBottom: 16,
+  },
+  viewButton: {
+    backgroundColor: theme.colors.primary,
+  },
+  section: {
+    paddingHorizontal: 16,
+    marginBottom: 24,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    marginHorizontal: 15,
-    marginTop: 20,
-    marginBottom: 10,
-    color: '#333',
+    color: theme.colors.text,
   },
   quickActions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    paddingHorizontal: 15,
+    marginTop: 8,
   },
   actionButton: {
     alignItems: 'center',
     width: '23%',
-    marginBottom: 15,
   },
   actionIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 5,
-  },
-  actionIconText: {
-    fontSize: 24,
+    marginBottom: 8,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
   },
   actionText: {
     fontSize: 12,
+    fontWeight: '500',
+    color: theme.colors.text,
     textAlign: 'center',
-    color: '#333',
   },
-  medicationCard: {
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 15,
-    marginBottom: 10,
-    padding: 15,
-    borderRadius: 8,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  medicationInfo: {
-    flex: 1,
-  },
-  medName: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-  },
-  medDose: {
-    fontSize: 14,
-    color: '#666',
-    marginTop: 2,
-  },
-  medTime: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#2196F3',
+  divider: {
+    marginHorizontal: 16,
+    marginVertical: 24,
   },
   warningCard: {
-    backgroundColor: '#FFF8E1',
-    margin: 15,
-    padding: 15,
-    borderRadius: 10,
+    marginHorizontal: 16,
+    marginBottom: 24,
+    borderColor: theme.colors.error,
+    backgroundColor: theme.colors.error + '10',
+  },
+  warningHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderLeftWidth: 4,
-    borderLeftColor: '#FF9800',
-  },
-  warningIcon: {
-    fontSize: 24,
-    marginRight: 15,
-  },
-  warningText: {
-    flex: 1,
+    marginBottom: 12,
   },
   warningTitle: {
+    marginLeft: 8,
     fontSize: 16,
-    fontWeight: '600',
-    color: '#FF9800',
+    color: theme.colors.error,
   },
-  warningMessage: {
+  alertItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
+  alertText: {
+    marginLeft: 8,
+    flex: 1,
+    color: theme.colors.text,
+  },
+  reminderCard: {
+    marginBottom: 8,
+  },
+  reminderContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  reminderText: {
+    marginLeft: 12,
+    flex: 1,
+  },
+  reminderTitle: {
     fontSize: 14,
-    color: '#666',
-    marginTop: 2,
+    fontWeight: '500',
+    color: theme.colors.text,
+  },
+  reminderTime: {
+    fontSize: 12,
+    color: theme.colors.textSecondary,
+  },
+  fab: {
+    position: 'absolute',
+    margin: 16,
+    right: 0,
+    bottom: 0,
+    backgroundColor: theme.colors.primary,
   },
 });
-
-
 
 export default HomeScreen;

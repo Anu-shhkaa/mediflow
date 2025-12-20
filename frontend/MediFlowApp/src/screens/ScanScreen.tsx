@@ -36,12 +36,20 @@ const ScanScreen = () => {
           <Text style={styles.resultTitle}>Scan Results</Text>
           <View style={styles.resultCard}>
             <Text style={styles.doctorName}>{scanResult.data.doctor}</Text>
-            {scanResult.data.medications.map((med: any, index: number) => (
-              <View key={index} style={styles.medicationItem}>
-                <Text style={styles.medName}>{med.name}</Text>
-                <Text style={styles.medDetails}>{med.dosage} • {med.frequency}</Text>
-              </View>
-            ))}
+            {scanResult.data.medications.map((med: any, index: number) => {
+  return (
+    <React.Fragment key={`med-${index}`}>
+      <View style={styles.medicationItem}>
+        <Text style={styles.medName}>{med.name}</Text>
+        <Text style={styles.medDetails}>
+          {med.dosage} • {med.frequency}
+        </Text>
+      </View>
+    </React.Fragment>
+  );
+})}
+
+
           </View>
         </ScrollView>
       ) : (
