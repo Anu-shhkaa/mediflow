@@ -4,208 +4,304 @@ const User = require('../models/User');
 const { auth } = require('../config/firebase');
 const jwt = require('jsonwebtoken');
 const config = require('../config');
-const logger = require('../utils/logger');
+const { createUser, verifyIdToken } = require('../config/firebase');
 
-// Register/Sign up
+const logger = require('../utils/logger');
 router.post('/register', async (req, res) => {
   try {
-    const { 
-      name, 
-      email, 
-      phone, 
-      password, 
-      firebaseToken,
-      language = 'en'
-    } = req.body;
+    const { name, email, phone, password, language = 'en' } = req.body;
 
-    // Check if user already exists
-    const existingUser = await User.findOne({ 
-      $or: [
-        { 'personalInfo.email': email },
-        { 'personalInfo.phone': phone }
-      ]
-    });
-
+    // 1. Check MongoDB
+    const existingUser = await User.findOne({ $or: [{ email }, { phone }] });
     if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        error: 'User already exists with this email or phone'
+      return res.status(400).json({ success: false, error: 'User already exists' });
+    }
+
+    // 2. Create user in Firebase
+    const firebaseResult = await createUser({ name, email, phone, password });
+    if (!firebaseResult.success) {
+      return res.status(500).json({ 
+        success: false, 
+        error: 'Firebase user creation failed', 
+        details: firebaseResult.error 
       });
     }
 
-    let firebaseUid = null;
-    
-    // Verify Firebase token if provided
-    if (firebaseToken) {
-      try {
-        const decodedToken = await auth.verifyIdToken(firebaseToken);
-        firebaseUid = decodedToken.uid;
-      } catch (firebaseError) {
-        logger.warn('Firebase token verification failed:', firebaseError.message);
-      }
-    }
-
-    // Create new user
+    // 3. Save in MongoDB
     const user = new User({
-      personalInfo: {
-        name,
-        email,
-        phone
-      },
-      preferences: {
-        language,
-        notifications: {
-          medicationReminders: true,
-          interactionAlerts: true,
-          refillAlerts: true
-        }
-      },
-      authentication: {
-        firebaseUid,
-        password: password || null
-      },
-      analytics: {
-        appVersion: req.headers['app-version'] || '1.0.0',
-        deviceInfo: req.headers['user-agent']
-      }
+      name,
+      email,
+      phone,
+      password,
+      language,
+      firebaseUid: firebaseResult.uid  // save Firebase UID
     });
-
     await user.save();
 
-    // Generate JWT token
+    // 4. Generate JWT token
     const token = jwt.sign(
-      { 
-        userId: user._id,
-        email: user.personalInfo.email 
-      },
+      { userId: user._id, email: user.email },
       config.jwt.secret,
       { expiresIn: config.jwt.expiresIn }
     );
 
-    // Remove sensitive data
-    const userResponse = user.toObject();
-    delete userResponse.authentication.password;
-    delete userResponse.authentication.firebaseUid;
-
-    res.status(201).json({
-      success: true,
-      message: 'User registered successfully',
-      data: {
-        user: userResponse,
-        token,
-        expiresIn: config.jwt.expiresIn
-      }
-    });
+    res.status(201).json({ success: true, message: 'User registered successfully', data: { user, token } });
 
   } catch (error) {
     logger.error('Registration error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Registration failed'
-    });
+    res.status(500).json({ success: false, error: 'Registration failed' });
   }
 });
 
-// Login
+
+// Register/Sign up
+// router.post('/register', async (req, res) => {
+//   try {
+//     const { 
+//       name, 
+//       email, 
+//       phone, 
+//       password, 
+//       firebaseToken,
+//       language = 'en'
+//     } = req.body;
+
+//     // Check if user already exists
+//     const existingUser = await User.findOne({ 
+//       $or: [
+//         { 'personalInfo.email': email },
+//         { 'personalInfo.phone': phone }
+//       ]
+//     });
+
+//     if (existingUser) {
+//       return res.status(400).json({
+//         success: false,
+//         error: 'User already exists with this email or phone'
+//       });
+//     }
+
+//     let firebaseUid = null;
+    
+//     // Verify Firebase token if provided
+//     if (firebaseToken) {
+//       try {
+//         const decodedToken = await auth.verifyIdToken(firebaseToken);
+//         firebaseUid = decodedToken.uid;
+//       } catch (firebaseError) {
+//         logger.warn('Firebase token verification failed:', firebaseError.message);
+//       }
+//     }
+//     const user = new User({
+//       name,
+//       email,
+//       phone,
+//       password,
+//       language,
+//     });
+    
+//     // Create new user
+//     // const user = new User({
+//     //   personalInfo: {
+//     //     name,
+//     //     email,
+//     //     phone
+//     //   },
+//     //   preferences: {
+//     //     language,
+//     //     notifications: {
+//     //       medicationReminders: true,
+//     //       interactionAlerts: true,
+//     //       refillAlerts: true
+//     //     }
+//     //   },
+//     //   authentication: {
+//     //     firebaseUid,
+//     //     password: password || null
+//     //   },
+//     //   analytics: {
+//     //     appVersion: req.headers['app-version'] || '1.0.0',
+//     //     deviceInfo: req.headers['user-agent']
+//     //   }
+//     // });
+
+//     await user.save();
+
+//     // Generate JWT token
+//     const token = jwt.sign(
+//       { 
+//         userId: user._id,
+//         email: user.personalInfo.email 
+//       },
+//       config.jwt.secret,
+//       { expiresIn: config.jwt.expiresIn }
+//     );
+
+//     // Remove sensitive data
+//     const userResponse = user.toObject();
+//     delete userResponse.authentication.password;
+//     delete userResponse.authentication.firebaseUid;
+
+//     res.status(201).json({
+//       success: true,
+//       message: 'User registered successfully',
+//       data: {
+//         user: userResponse,
+//         token,
+//         expiresIn: config.jwt.expiresIn
+//       }
+//     });
+
+//   } catch (error) {
+//     logger.error('Registration error:', error);
+//     res.status(500).json({
+//       success: false,
+//       error: 'Registration failed'
+//     });
+//   }
+// });
 router.post('/login', async (req, res) => {
   try {
     const { email, password, firebaseToken } = req.body;
 
-    // Find user by email
-    const user = await User.findOne({ 'personalInfo.email': email });
-    
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid credentials'
-      });
-    }
-
-    // Check if account is locked
-    if (user.isLocked()) {
-      return res.status(423).json({
-        success: false,
-        error: 'Account is temporarily locked. Try again later.'
-      });
-    }
+    // 1. Find user by email
+    const user = await User.findOne({ email });
+    if (!user) return res.status(401).json({ success: false, error: 'Invalid credentials' });
 
     let isValid = false;
-    
-    // Check Firebase authentication
+
+    // 2. If firebaseToken provided, verify it
     if (firebaseToken) {
-      try {
-        const decodedToken = await auth.verifyIdToken(firebaseToken);
-        if (decodedToken.uid === user.authentication.firebaseUid) {
-          isValid = true;
-        }
-      } catch (firebaseError) {
-        logger.warn('Firebase token verification failed:', firebaseError.message);
+      const verified = await verifyIdToken(firebaseToken);
+      if (verified.success && verified.uid === user.firebaseUid) {
+        isValid = true;
       }
     }
-    
-    // Check password if Firebase auth failed or not used
-    if (!isValid && user.authentication.password) {
-      isValid = await user.comparePassword(password);
+
+    // 3. If no Firebase token or failed, check password
+    if (!isValid && password) {
+      isValid = await user.comparePassword(password); // implement this in your User model
     }
 
     if (!isValid) {
-      // Increment failed attempts
-      user.authentication.loginAttempts += 1;
-      
-      // Lock account after 5 failed attempts
-      if (user.authentication.loginAttempts >= 5) {
-        user.authentication.lockUntil = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
-      }
-      
-      await user.save();
-      
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid credentials',
-        attemptsLeft: 5 - user.authentication.loginAttempts
-      });
+      return res.status(401).json({ success: false, error: 'Invalid credentials' });
     }
 
-    // Reset login attempts on successful login
-    user.authentication.loginAttempts = 0;
-    user.authentication.lockUntil = null;
-    user.authentication.lastLogin = new Date();
-    user.analytics.lastActive = new Date();
-    await user.save();
-
-    // Generate JWT token
+    // 4. Generate JWT token
     const token = jwt.sign(
-      { 
-        userId: user._id,
-        email: user.personalInfo.email 
-      },
+      { userId: user._id, email: user.email },
       config.jwt.secret,
       { expiresIn: config.jwt.expiresIn }
     );
 
-    // Remove sensitive data
-    const userResponse = user.toObject();
-    delete userResponse.authentication.password;
-    delete userResponse.authentication.firebaseUid;
-
-    res.json({
-      success: true,
-      message: 'Login successful',
-      data: {
-        user: userResponse,
-        token,
-        expiresIn: config.jwt.expiresIn
-      }
-    });
+    res.json({ success: true, message: 'Login successful', data: { user, token } });
 
   } catch (error) {
     logger.error('Login error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Login failed'
-    });
+    res.status(500).json({ success: false, error: 'Login failed' });
   }
 });
+
+// Login
+// router.post('/login', async (req, res) => {
+//   try {
+//     const { email, password, firebaseToken } = req.body;
+
+//     // Find user by email
+//     const user = await User.findOne({ 'personalInfo.email': email });
+    
+//     if (!user) {
+//       return res.status(401).json({
+//         success: false,
+//         error: 'Invalid credentials'
+//       });
+//     }
+
+//     // Check if account is locked
+//     if (user.isLocked()) {
+//       return res.status(423).json({
+//         success: false,
+//         error: 'Account is temporarily locked. Try again later.'
+//       });
+//     }
+
+//     let isValid = false;
+    
+//     // Check Firebase authentication
+//     if (firebaseToken) {
+//       try {
+//         const decodedToken = await auth.verifyIdToken(firebaseToken);
+//         if (decodedToken.uid === user.authentication.firebaseUid) {
+//           isValid = true;
+//         }
+//       } catch (firebaseError) {
+//         logger.warn('Firebase token verification failed:', firebaseError.message);
+//       }
+//     }
+    
+//     // Check password if Firebase auth failed or not used
+//     if (!isValid && user.authentication.password) {
+//       isValid = await user.comparePassword(password);
+//     }
+
+//     if (!isValid) {
+//       // Increment failed attempts
+//       user.authentication.loginAttempts += 1;
+      
+//       // Lock account after 5 failed attempts
+//       if (user.authentication.loginAttempts >= 5) {
+//         user.authentication.lockUntil = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+//       }
+      
+//       await user.save();
+      
+//       return res.status(401).json({
+//         success: false,
+//         error: 'Invalid credentials',
+//         attemptsLeft: 5 - user.authentication.loginAttempts
+//       });
+//     }
+
+//     // Reset login attempts on successful login
+//     user.authentication.loginAttempts = 0;
+//     user.authentication.lockUntil = null;
+//     user.authentication.lastLogin = new Date();
+//     user.analytics.lastActive = new Date();
+//     await user.save();
+
+//     // Generate JWT token
+//     const token = jwt.sign(
+//       { 
+//         userId: user._id,
+//         email: user.personalInfo.email 
+//       },
+//       config.jwt.secret,
+//       { expiresIn: config.jwt.expiresIn }
+//     );
+
+//     // Remove sensitive data
+//     const userResponse = user.toObject();
+//     delete userResponse.authentication.password;
+//     delete userResponse.authentication.firebaseUid;
+
+//     res.json({
+//       success: true,
+//       message: 'Login successful',
+//       data: {
+//         user: userResponse,
+//         token,
+//         expiresIn: config.jwt.expiresIn
+//       }
+//     });
+
+//   } catch (error) {
+//     logger.error('Login error:', error);
+//     res.status(500).json({
+//       success: false,
+//       error: 'Login failed'
+//     });
+//   }
+// });
 
 // Get current user
 router.get('/me', async (req, res) => {

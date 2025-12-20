@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { auth } from '../config/firebase'; // path to your firebase.ts
+import { createUserWithEmailAndPassword } from 'firebase/auth';
 import {
   View,
   StyleSheet,
@@ -70,27 +72,66 @@ const RegisterScreen = () => {
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
-
   const handleRegister = async () => {
-    if (!validateForm()) {
-      return;
-    }
-
+    if (!validateForm()) return;
+  
     try {
-      const userData = {
+      // 1. Create Firebase user
+      const firebaseUser = await createUserWithEmailAndPassword(auth, form.email, form.password);
+  
+      // 2. Get Firebase ID token
+      const firebaseToken = await firebaseUser.user.getIdToken();
+  
+      // 3. Prepare payload for backend
+      const payload = {
         name: form.name,
         email: form.email,
         phone: form.phone,
         password: form.password,
-        age: form.age ? parseInt(form.age) : undefined,
         language: form.language,
+        firebaseToken, // important!
       };
-
-      await register(userData);
+  
+      // 4. Call backend register
+      await register(payload);
+  
     } catch (err: any) {
       setErrors({ general: err.message || 'Registration failed' });
     }
   };
+  
+//   const handleRegister = async () => {
+//     if (!validateForm()) {
+//       return;
+//     }
+
+//     try {
+//       const firebaseUser = await createUserWithEmailAndPassword(auth, form.email, form.password);
+//       const firebaseToken = await firebaseUser.user.getIdToken();
+  
+// const payload = {
+//   name: form.name,
+//   email: form.email,
+//   phone: form.phone,
+//   password: form.password,
+//   language: form.language,
+//   firebaseToken, // send to backend
+// };
+// await register(payload);
+//       const userData = {
+//         name: form.name,
+//         email: form.email,
+//         phone: form.phone,
+//         password: form.password,
+//         age: form.age ? parseInt(form.age) : undefined,
+//         language: form.language,
+//       };
+
+//       await register(userData);
+//     } catch (err: any) {
+//       setErrors({ general: err.message || 'Registration failed' });
+//     }
+//   };
 
   const updateForm = (field: string, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));

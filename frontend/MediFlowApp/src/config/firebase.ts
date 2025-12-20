@@ -1,5 +1,6 @@
 // Firebase configuration for MediFlow
 // Note: For hackathon, we can use mock data instead of real Firebase
+
 export const firebaseConfig = {
   // These are sample configs - replace with your actual Firebase config
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "AIzaSyC8Q7WamVzMeHi1vYY8Plim-y6N6B90klI",
@@ -11,15 +12,18 @@ export const firebaseConfig = {
   measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-TMZ0YHKFXW"
 };
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
+import { initializeAuth, browserLocalPersistence } from 'firebase/auth';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 const app = initializeApp(firebaseConfig);
 
-export const auth = getAuth(app);
+// export const auth = getAuth(app);
 export const firestore = getFirestore(app);
 export const storage = getStorage(app);
-
+export const auth = initializeAuth(app, {
+  persistence: browserLocalPersistence, // memory-only fallback
+});
 
 // Example: register user
 import { createUserWithEmailAndPassword } from 'firebase/auth';
