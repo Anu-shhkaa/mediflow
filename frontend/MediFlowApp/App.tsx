@@ -1,57 +1,77 @@
-import 'react-native-gesture-handler';
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
-import { createStackNavigator } from '@react-navigation/stack';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { StatusBar } from 'expo-status-bar';
+import { PaperProvider } from 'react-native-paper';
+import { AuthProvider } from './src/services/auth/auth.context';
+import { theme } from './src/config/theme';
+import { navigationRef } from './src/config/navigation';
 
-// Import screens - create these files next
-import SplashScreen from './src/screens/SplashScreen';
+// Import all screens
+import SplashScreen from './src/screens/SplashScreen'; // Added this
 import LoginScreen from './src/screens/LoginScreen';
+import RegisterScreen from './src/screens/RegisterScreen';
 import HomeScreen from './src/screens/HomeScreen';
-import ScanScreen from './src/screens/ScanScreen';
 import MedicationsScreen from './src/screens/MedicationsScreen';
+import MedicationDetailsScreen from './src/screens/MedicationDetailsScreen';
+import ScanPrescriptionScreen from './src/screens/ScanPrescriptionScreen';
 import VoiceAssistantScreen from './src/screens/VoiceAssistantScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
+import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
+import ResetPasswordScreen from './src/screens/ResetPasswordScreen';
 
-// Create stack navigator
-const Stack = createStackNavigator();
+const Stack = createNativeStackNavigator();
 
 export default function App() {
   return (
-    <SafeAreaProvider>
-      <NavigationContainer>
-        <Stack.Navigator initialRouteName="Splash">
-          <Stack.Screen 
-            name="Splash" 
-            component={SplashScreen} 
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen 
-            name="Login" 
-            component={LoginScreen} 
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen 
-            name="Home" 
-            component={HomeScreen} 
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen 
-            name="Scan" 
-            component={ScanScreen}
-            options={{ title: 'Scan Prescription' }}
-          />
-          <Stack.Screen 
-            name="Medications" 
-            component={MedicationsScreen}
-            options={{ title: 'My Medications' }}
-          />
-          <Stack.Screen 
-            name="VoiceAssistant" 
-            component={VoiceAssistantScreen}
-            options={{ title: 'Voice Assistant' }}
-          />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </SafeAreaProvider>
+    <AuthProvider>
+      <PaperProvider theme={theme}>
+        <NavigationContainer ref={navigationRef}>
+          <StatusBar style="auto" />
+          <Stack.Navigator
+            initialRouteName="Splash"  // Changed from "Login" to "Splash"
+            screenOptions={{
+              headerShown: false,
+            }}
+          >
+            {/* Splash Screen - First screen to show */}
+            <Stack.Screen 
+              name="Splash" 
+              component={SplashScreen}
+            />
+            
+            {/* Auth Screens */}
+            <Stack.Screen name="Login" component={LoginScreen} />
+            <Stack.Screen name="Register" component={RegisterScreen} />
+            <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+            <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+            
+            {/* Main App Screens */}
+            <Stack.Screen name="Home" component={HomeScreen} />
+            <Stack.Screen name="Medications" component={MedicationsScreen} />
+            <Stack.Screen 
+              name="MedicationDetails" 
+              component={MedicationDetailsScreen}
+              options={{ headerShown: true, title: 'Medication Details' }}
+            />
+            <Stack.Screen 
+              name="ScanPrescription" 
+              component={ScanPrescriptionScreen}
+              options={{ headerShown: true, title: 'Scan Prescription' }}
+            />
+            <Stack.Screen 
+              name="VoiceAssistant" 
+              component={VoiceAssistantScreen}
+              options={{ headerShown: true, title: 'Voice Assistant' }}
+            />
+            <Stack.Screen 
+              name="Settings" 
+              component={SettingsScreen}
+              options={{ headerShown: true, title: 'Settings' }}
+            />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </PaperProvider>
+    </AuthProvider>
   );
 }

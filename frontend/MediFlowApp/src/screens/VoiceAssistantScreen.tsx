@@ -1,296 +1,378 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  SafeAreaView,
+  Animated,
+} from 'react-native';
+import { Card, Title, Paragraph, Button, IconButton, Chip } from 'react-native-paper';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import * as Speech from 'expo-speech';
+
+import { useVoice } from '../hooks/useVoice';
+import { useMedications } from '../hooks/useMedications';
+import { theme } from '../config/theme';
+import { formatTime } from '../utils/formatters';
 
 const VoiceAssistantScreen = () => {
-  const [isListening, setIsListening] = useState(false);
-  const [messages, setMessages] = useState([
-    { id: 1, text: 'Hello! I\'m your MediFlow voice assistant. How can I help you today?', type: 'assistant' },
-  ]);
+  const { 
+    isRecording, 
+    transcript, 
+    startRecording, 
+    stopRecording, 
+    clearTranscript,
+    processVoiceCommand 
+  } = useVoice();
+  
+  const { medications } = useMedications();
+  const [response, setResponse] = useState('');
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [pulseAnim] = useState(new Animated.Value(1));
+
+  useEffect(() => {
+    if (isRecording) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.2,
+            duration: 500,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 500,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+  }, [isRecording]);
+
+  const handleVoiceCommand = async () => {
+    if (isRecording) {
+      stopRecording();
+      
+      if (transcript.trim()) {
+        // Remove the second parameter - medications
+        const result = await processVoiceCommand(transcript);
+        setResponse(result.answer);
+        
+        // Speak the response
+        speakResponse(result.answer);
+      }
+    } else {
+      clearTranscript();
+      setResponse('');
+      startRecording();
+    }
+  };
+
+  const speakResponse = (text: string) => {
+    setIsSpeaking(true);
+    Speech.speak(text, {
+      language: 'en',
+      pitch: 1,
+      rate: 0.8,
+      onDone: () => setIsSpeaking(false),
+      onError: () => setIsSpeaking(false),
+    });
+  };
 
   const commonQuestions = [
-    'What should I take now?',
-    'When is my next dose?',
-    'Are there any food interactions?',
-    'What are the side effects?',
-    'Can I take it with milk?',
-    'I missed a dose, what should I do?',
+    { question: 'What should I take now?', icon: 'clock' },
+    { question: 'When is my next dose?', icon: 'alarm' },
+    { question: 'Did I take my morning medicine?', icon: 'check-circle' },
+    { question: 'What are the side effects?', icon: 'alert' },
+    { question: 'Can I take this with food?', icon: 'food' },
+    { question: 'When should I refill my prescription?', icon: 'pill' },
   ];
 
-  const simulateVoiceInput = (question: string) => {
-    setIsListening(true);
+  const renderCommonQuestions = () => (
+    <View style={styles.section}>
+      <Title style={styles.sectionTitle}>Common Questions</Title>
+      <ScrollView 
+        horizontal 
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.questionsContainer}
+      >
+        {commonQuestions.map((item, index) => (
+          <TouchableOpacity
+            key={index}
+            style={styles.questionChip}
+            onPress={() => {
+              setResponse('Processing...');
+              setTimeout(() => {
+                const answer = getPredefinedAnswer(item.question);
+                setResponse(answer);
+                speakResponse(answer);
+              }, 1000);
+            }}
+          >
+            <Icon name={item.icon} size={16} color={theme.colors.primary} />
+            <Text style={styles.questionText}>{item.question}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </View>
+  );
+
+  const getPredefinedAnswer = (question: string): string => {
+    const now = new Date();
+    const currentHour = now.getHours();
     
-    // Add user message
-    setMessages(prev => [...prev, { id: Date.now(), text: question, type: 'user' }]);
-    
-    // Simulate AI response after delay
-    setTimeout(() => {
-      let response = '';
+    switch (question) {
+      case 'What should I take now?':
+        const currentMeds = medications.filter(med => 
+          med.timing?.some(time => {
+            const doseHour = parseInt(time.time.split(':')[0]);
+            return Math.abs(doseHour - currentHour) <= 1;
+          })
+        );
+        if (currentMeds.length > 0) {
+          return `You should take: ${currentMeds.map(m => m.name).join(', ')}`;
+        }
+        return "No medications scheduled for this time.";
       
-      if (question.includes('take now')) {
-        response = 'Based on your schedule, you should take Paracetamol 500mg now. Next dose is at 8 PM.';
-      } else if (question.includes('next dose')) {
-        response = 'Your next dose is Paracetamol at 8 PM today.';
-      } else if (question.includes('food interaction') || question.includes('milk')) {
-        response = 'Avoid dairy products with antibiotics. For other medications, take with food unless specified otherwise.';
-      } else if (question.includes('side effect')) {
-        response = 'Common side effects may include nausea or drowsiness. If you experience severe symptoms, contact your doctor.';
-      } else if (question.includes('missed')) {
-        response = 'If you missed a dose, take it as soon as you remember. If it\'s almost time for the next dose, skip the missed one.';
-      } else {
-        response = 'I recommend checking your medication schedule in the app. For specific concerns, please consult your doctor.';
-      }
+      case 'When is my next dose?':
+        const nextDose = medications.flatMap(med => 
+          med.timing?.map(time => ({
+            medication: med.name,
+            time: time.time,
+            taken: time.taken,
+          }))
+        ).filter(dose => !dose.taken)
+         .sort((a, b) => a.time.localeCompare(b.time))[0];
+        
+        if (nextDose) {
+          return `Next dose is ${nextDose.medication} at ${formatTime(nextDose.time)}`;
+        }
+        return "No upcoming doses found.";
       
-      setMessages(prev => [...prev, { id: Date.now() + 1, text: response, type: 'assistant' }]);
-      setIsListening(false);
-    }, 1500);
+      default:
+        return "I understand you asked about medications. For specific medical advice, please consult your healthcare provider.";
+    }
   };
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Voice Assistant</Text>
-        <Text style={styles.headerSubtitle}>Ask me anything about your medications</Text>
-      </View>
-
-      {/* Chat Area */}
-      <ScrollView style={styles.chatContainer} contentContainerStyle={styles.chatContent}>
-        {messages.map((message) => (
-          <View
-            key={message.id}
-            style={[
-              styles.messageBubble,
-              message.type === 'user' ? styles.userBubble : styles.assistantBubble,
-            ]}
-          >
-            <Text style={[
-              styles.messageText,
-              message.type === 'user' ? styles.userText : styles.assistantText,
-            ]}>
-              {message.text}
-            </Text>
-          </View>
-        ))}
-        
-        {isListening && (
-          <View style={styles.listeningIndicator}>
-            <Text style={styles.listeningText}>Listening...</Text>
-            <View style={styles.wave}>
-              <View style={[styles.waveDot, styles.wave1]} />
-              <View style={[styles.waveDot, styles.wave2]} />
-              <View style={[styles.waveDot, styles.wave3]} />
-            </View>
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Quick Questions */}
-      <View style={styles.questionsContainer}>
-        <Text style={styles.questionsTitle}>Quick Questions:</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {commonQuestions.map((question, index) => (
-            <TouchableOpacity
-              key={index}
-              style={styles.questionChip}
-              onPress={() => simulateVoiceInput(question)}
-              disabled={isListening}
-            >
-              <Text style={styles.questionText}>{question}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-
-      {/* Voice Button */}
-      <TouchableOpacity
-        style={[styles.voiceButton, isListening && styles.listeningButton]}
-        onPress={() => !isListening && simulateVoiceInput('What should I take now?')}
-        disabled={isListening}
-      >
-        <Text style={styles.voiceButtonIcon}>{isListening ? '🎤' : '🎤'}</Text>
-        <Text style={styles.voiceButtonText}>
-          {isListening ? 'Listening...' : 'Tap to speak'}
-        </Text>
-      </TouchableOpacity>
-
-      {/* Language Options */}
-      <View style={styles.languageContainer}>
-        <Text style={styles.languageLabel}>Language:</Text>
-        <View style={styles.languageOptions}>
-          <TouchableOpacity style={styles.languageButton}>
-            <Text style={styles.languageText}>English</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.languageButton, styles.languageButtonActive]}>
-            <Text style={[styles.languageText, styles.languageTextActive]}>हिंदी</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.languageButton}>
-            <Text style={styles.languageText}>தமிழ்</Text>
-          </TouchableOpacity>
+    <SafeAreaView style={styles.container}>
+      <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <View style={styles.header}>
+          <Icon name="robot-happy" size={60} color={theme.colors.primary} />
+          <Title style={styles.title}>Voice Assistant</Title>
+          <Paragraph style={styles.subtitle}>
+            Ask questions about your medications in your own language
+          </Paragraph>
         </View>
-      </View>
-    </View>
+
+        <View style={styles.voiceSection}>
+          <Animated.View style={[styles.voiceCircle, { transform: [{ scale: pulseAnim }] }]}>
+            <TouchableOpacity
+              style={[
+                styles.voiceButton,
+                isRecording && styles.recordingButton,
+                isSpeaking && styles.speakingButton,
+              ]}
+              onPress={handleVoiceCommand}
+            >
+              <Icon
+                name={isRecording ? 'microphone' : isSpeaking ? 'volume-high' : 'microphone-outline'}
+                size={40}
+                color="#FFF"
+              />
+            </TouchableOpacity>
+          </Animated.View>
+          
+          <Text style={styles.voicePrompt}>
+            {isRecording ? 'Listening... Speak now' : 
+             isSpeaking ? 'Speaking...' : 
+             'Tap to ask a question'}
+          </Text>
+          
+          {transcript ? (
+            <Card style={styles.transcriptCard}>
+              <Card.Content>
+                <Title>You said:</Title>
+                <Paragraph style={styles.transcriptText}>{transcript}</Paragraph>
+              </Card.Content>
+            </Card>
+          ) : null}
+        </View>
+
+        {renderCommonQuestions()}
+
+        {response ? (
+          <Card style={styles.responseCard}>
+            <Card.Content>
+              <View style={styles.responseHeader}>
+                <Icon name="robot" size={24} color={theme.colors.primary} />
+                <Title style={styles.responseTitle}>MediFlow Assistant</Title>
+              </View>
+              <Paragraph style={styles.responseText}>{response}</Paragraph>
+              <View style={styles.responseActions}>
+                <Button
+                  mode="outlined"
+                  onPress={() => speakResponse(response)}
+                  icon="volume-high"
+                  disabled={isSpeaking}
+                >
+                  {isSpeaking ? 'Speaking...' : 'Hear Again'}
+                </Button>
+                <Button
+                  mode="text"
+                  onPress={() => setResponse('')}
+                  icon="close"
+                >
+                  Clear
+                </Button>
+              </View>
+            </Card.Content>
+          </Card>
+        ) : null}
+
+        <Card style={styles.tipsCard}>
+          <Card.Content>
+            <Title>Voice Assistant Tips</Title>
+            <Paragraph style={styles.tipItem}>
+              • Speak clearly and naturally
+            </Paragraph>
+            <Paragraph style={styles.tipItem}>
+              • Ask about medication timing, dosage, or instructions
+            </Paragraph>
+            <Paragraph style={styles.tipItem}>
+              • Available in multiple languages
+            </Paragraph>
+            <Paragraph style={styles.tipItem}>
+              • Works offline for basic queries
+            </Paragraph>
+          </Card.Content>
+        </Card>
+      </ScrollView>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: theme.colors.background,
+  },
+  scrollContainer: {
+    padding: 20,
+    paddingBottom: 40,
   },
   header: {
-    backgroundColor: '#4CAF50',
-    padding: 20,
     alignItems: 'center',
+    marginBottom: 30,
   },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+  title: {
+    marginTop: 10,
+    fontSize: 28,
   },
-  headerSubtitle: {
-    fontSize: 14,
-    color: '#FFFFFF',
-    opacity: 0.9,
+  subtitle: {
+    textAlign: 'center',
+    color: theme.colors.textSecondary,
     marginTop: 5,
   },
-  chatContainer: {
-    flex: 1,
-    padding: 15,
-  },
-  chatContent: {
-    paddingBottom: 20,
-  },
-  messageBubble: {
-    maxWidth: '80%',
-    padding: 12,
-    borderRadius: 15,
-    marginBottom: 10,
-  },
-  userBubble: {
-    backgroundColor: '#2196F3',
-    alignSelf: 'flex-end',
-    borderBottomRightRadius: 5,
-  },
-  assistantBubble: {
-    backgroundColor: '#FFFFFF',
-    alignSelf: 'flex-start',
-    borderBottomLeftRadius: 5,
-    elevation: 2,
-  },
-  messageText: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  userText: {
-    color: '#FFFFFF',
-  },
-  assistantText: {
-    color: '#333',
-  },
-  listeningIndicator: {
-    flexDirection: 'row',
+  voiceSection: {
     alignItems: 'center',
-    marginTop: 10,
+    marginBottom: 30,
   },
-  listeningText: {
-    fontSize: 14,
-    color: '#666',
-    marginRight: 10,
-  },
-  wave: {
-    flexDirection: 'row',
+  voiceCircle: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: theme.colors.primary + '20',
+    justifyContent: 'center',
     alignItems: 'center',
-  },
-  waveDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#4CAF50',
-    marginHorizontal: 2,
-  },
-  wave1: {
-    height: 4,
-  },
-  wave2: {
-    height: 8,
-  },
-  wave3: {
-    height: 12,
-  },
-  questionsContainer: {
-    padding: 15,
-    backgroundColor: '#FFFFFF',
-  },
-  questionsTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
-    marginBottom: 10,
-  },
-  questionChip: {
-    backgroundColor: '#E3F2FD',
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 20,
-    marginRight: 10,
-  },
-  questionText: {
-    fontSize: 12,
-    color: '#2196F3',
+    marginBottom: 20,
   },
   voiceButton: {
-    backgroundColor: '#4CAF50',
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: theme.colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 5,
+  },
+  recordingButton: {
+    backgroundColor: theme.colors.error,
+  },
+  speakingButton: {
+    backgroundColor: theme.colors.info,
+  },
+  voicePrompt: {
+    fontSize: 16,
+    color: theme.colors.textSecondary,
+    marginBottom: 20,
+  },
+  transcriptCard: {
+    width: '100%',
+    marginTop: 20,
+  },
+  transcriptText: {
+    fontSize: 16,
+    color: theme.colors.text,
+    marginTop: 10,
+  },
+  section: {
+    marginBottom: 30,
+  },
+  sectionTitle: {
+    marginBottom: 15,
+    fontSize: 20,
+  },
+  questionsContainer: {
+    paddingRight: 20,
+  },
+  questionChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 15,
-    margin: 15,
+    backgroundColor: theme.colors.surface,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
     borderRadius: 25,
-    elevation: 3,
-  },
-  listeningButton: {
-    backgroundColor: '#FF9800',
-  },
-  voiceButtonIcon: {
-    fontSize: 24,
     marginRight: 10,
+    elevation: 2,
   },
-  voiceButtonText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-  },
-  languageContainer: {
-    padding: 15,
-    backgroundColor: '#FFFFFF',
-  },
-  languageLabel: {
+  questionText: {
+    marginLeft: 8,
     fontSize: 14,
-    color: '#666',
+    color: theme.colors.text,
+  },
+  responseCard: {
+    width: '100%',
+    marginBottom: 30,
+  },
+  responseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 10,
   },
-  languageOptions: {
+  responseTitle: {
+    marginLeft: 10,
+  },
+  responseText: {
+    fontSize: 16,
+    lineHeight: 24,
+    color: theme.colors.text,
+    marginBottom: 15,
+  },
+  responseActions: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
   },
-  languageButton: {
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: '#DDD',
-    marginRight: 10,
+  tipsCard: {
+    width: '100%',
   },
-  languageButtonActive: {
-    backgroundColor: '#4CAF50',
-    borderColor: '#4CAF50',
-  },
-  languageText: {
-    fontSize: 12,
-    color: '#666',
-  },
-  languageTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '600',
+  tipItem: {
+    marginBottom: 5,
+    color: theme.colors.textSecondary,
   },
 });
 

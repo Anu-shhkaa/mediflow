@@ -1,18 +1,16 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { NavigationHelper } from '../config/navigation'; 
 
 const SplashScreen = () => {
-  const navigation = useNavigation();
-
   useEffect(() => {
     const timer = setTimeout(() => {
-      // @ts-ignore - We'll fix TypeScript later
-      navigation.navigate('Login');
+      // Use the NavigationHelper instead of useNavigation
+      NavigationHelper.toLogin();
     }, 2000);
 
     return () => clearTimeout(timer);
-  }, [navigation]);
+  }, []);
 
   return (
     <View style={styles.container}>
