@@ -6,17 +6,17 @@ const morgan = require('morgan');
 const path = require('path');
 require('dotenv').config();
 
-// Import configurations
-const config = require('./src/config');
-const logger = require('./src/utils/logger');
-const connectDB = require('./src/config/database');
+// Import configurations (fixed paths)
+const config = require('./config');
+const logger = require('./utils/logger');
+const connectDB = require('./config/database');
 
-// Import routes
-const authRoutes = require('./src/routes/auth');
-const prescriptionRoutes = require('./src/routes/prescriptions');
-const medicationRoutes = require('./src/routes/medications');
-const aiRoutes = require('./src/routes/ai');
-const reminderRoutes = require('./src/routes/reminders');
+// Import routes (fixed paths)
+const authRoutes = require('./routes/auth');
+const prescriptionRoutes = require('./routes/prescriptions');
+const medicationRoutes = require('./routes/medications');
+const aiRoutes = require('./routes/ai');
+const reminderRoutes = require('./routes/reminders');
 
 // Create Express app
 const app = express();
@@ -80,66 +80,7 @@ app.get('/health', (req, res) => {
   });
 });
 
-// API documentation
-app.get('/api/v1/docs', (req, res) => {
-  res.json({
-    name: 'MediFlow API',
-    version: '1.0.0',
-    description: 'Smart Prescription Understanding Application',
-    endpoints: {
-      auth: {
-        register: 'POST /api/v1/auth/register',
-        login: 'POST /api/v1/auth/login',
-        profile: 'GET /api/v1/auth/me',
-        updateProfile: 'PUT /api/v1/auth/profile',
-        changePassword: 'POST /api/v1/auth/change-password',
-        logout: 'POST /api/v1/auth/logout'
-      },
-      prescriptions: {
-        upload: 'POST /api/v1/prescriptions/upload',
-        list: 'GET /api/v1/prescriptions',
-        details: 'GET /api/v1/prescriptions/:id',
-        status: 'GET /api/v1/prescriptions/:id/status',
-        verify: 'POST /api/v1/prescriptions/:id/verify',
-        delete: 'DELETE /api/v1/prescriptions/:id',
-        reprocess: 'POST /api/v1/prescriptions/:id/reprocess'
-      },
-      medications: {
-        list: 'GET /api/v1/medications/active',
-        details: 'GET /api/v1/medications/:id',
-        create: 'POST /api/v1/medications',
-        update: 'PUT /api/v1/medications/:id',
-        delete: 'DELETE /api/v1/medications/:id',
-        taken: 'POST /api/v1/medications/:id/taken',
-        missed: 'POST /api/v1/medications/:id/missed',
-        refill: 'POST /api/v1/medications/:id/refill',
-        adherence: 'GET /api/v1/medications/adherence/report'
-      },
-      ai: {
-        ask: 'POST /api/v1/ai/ask',
-        voiceAsk: 'POST /api/v1/ai/voice-ask',
-        checkInteractions: 'POST /api/v1/ai/check-interactions',
-        medicationInfo: 'GET /api/v1/ai/medication-info/:name',
-        emergency: 'POST /api/v1/ai/emergency-assistant'
-      },
-      reminders: {
-        list: 'GET /api/v1/reminders',
-        create: 'POST /api/v1/reminders',
-        toggle: 'POST /api/v1/reminders/:id/toggle',
-        test: 'POST /api/v1/reminders/:id/test',
-        upcoming: 'GET /api/v1/reminders/upcoming',
-        missed: 'GET /api/v1/reminders/missed',
-        registerDevice: 'POST /api/v1/reminders/register-device',
-        preferences: {
-          get: 'GET /api/v1/reminders/preferences',
-          update: 'PUT /api/v1/reminders/preferences'
-        }
-      }
-    }
-  });
-});
-
-// Static files (for uploaded images, etc.)
+// Static files
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // 404 handler
@@ -157,10 +98,8 @@ app.use(logger.errorLogger);
 app.use((err, req, res, next) => {
   const statusCode = err.statusCode || 500;
   const message = err.message || 'Internal server error';
-  
-  // Don't expose stack trace in production
   const stack = config.app.env === 'development' ? err.stack : undefined;
-  
+
   res.status(statusCode).json({
     success: false,
     error: message,
@@ -175,23 +114,19 @@ const gracefulShutdown = () => {
   
   server.close(() => {
     logger.info('HTTP server closed.');
-    
-    // Close database connection
     const mongoose = require('mongoose');
     mongoose.connection.close(false, () => {
       logger.info('Database connection closed.');
       process.exit(0);
     });
   });
-  
-  // Force shutdown after 10 seconds
+
   setTimeout(() => {
     logger.error('Could not close connections in time, forcefully shutting down');
     process.exit(1);
   }, 10000);
 };
 
-// Handle shutdown signals
 process.on('SIGTERM', gracefulShutdown);
 process.on('SIGINT', gracefulShutdown);
 

@@ -286,4 +286,30 @@ router.post('/emergency-assistant', async (req, res) => {
   }
 });
 
+// Mock OCR + AI analysis endpoint
+router.post('/analyze', async (req, res) => {
+  try {
+    // Mock analysis - no real OCR or AI processing
+    const mockMedicines = [
+      { "name": "Paracetamol", "usage": "Take 1 tablet twice daily after food" },
+      { "name": "Amoxicillin", "usage": "Take 1 capsule for 5 days" }
+    ];
+
+    res.json({
+      success: true,
+      data: {
+        medicines: mockMedicines,
+        timestamp: new Date().toISOString()
+      }
+    });
+
+  } catch (error) {
+    logger.error('Analysis error:', error);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to analyze prescription'
+    });
+  }
+});
+
 module.exports = router;

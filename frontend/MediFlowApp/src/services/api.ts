@@ -65,8 +65,11 @@ export const apiService = {
     api.delete(`/medications/${id}`),
   
   // AI
-  askQuestion: (question: string) => 
+  askQuestion: (question: string) =>
     api.post('/ai/ask', { question }),
+
+  analyzePrescription: (imageData?: any) =>
+    api.post('/ai/analyze', { imageData }),
 };
 
 export default api;

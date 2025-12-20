@@ -10,7 +10,7 @@ export const ROUTES = {
   SETTINGS: 'Settings',
   FORGOT_PASSWORD: 'ForgotPassword',
   RESET_PASSWORD: 'ResetPassword',
-  // Add these missing routes that NavigationHelper uses
+  // Additional routes
   ADD_MEDICATION: 'AddMedication',
   EDIT_MEDICATION: 'EditMedication',
   AI_ASSISTANT: 'AIAssistant',
@@ -20,6 +20,7 @@ export const ROUTES = {
   ADHERENCE_REPORT: 'AdherenceReport',
   INTERACTION_CHECK: 'InteractionCheck',
 } as const;
+
 // Supported languages for voice assistant
 export const LANGUAGES = [
   { code: 'en', name: 'English' },
@@ -66,6 +67,8 @@ export const STORAGE_KEYS = {
   MEDICATIONS: '@medications',
   SETTINGS: '@settings',
 } as const;
+
+// Error and success messages
 export const ERROR_MESSAGES = {
   CAMERA_PERMISSION: 'Camera permission is required',
   IMAGE_PROCESSING_FAILED: 'Failed to process image',
@@ -74,6 +77,8 @@ export const ERROR_MESSAGES = {
 export const SUCCESS_MESSAGES = {
   PRESCRIPTION_SCANNED: 'Prescription scanned successfully',
 };
+
+// Interaction severity
 export const INTERACTION_SEVERITY = {
   HIGH: 'HIGH',
   MEDIUM: 'MEDIUM',
@@ -82,7 +87,7 @@ export const INTERACTION_SEVERITY = {
 
 // API configuration
 export const API_CONFIG = {
-  BASE_URL: process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000/api',
+  BASE_URL: 'http://192.168.0.118:3000/api', // <- Updated to PC LAN IP
   TIMEOUT: 10000,
   RETRY_ATTEMPTS: 3,
 } as const;
