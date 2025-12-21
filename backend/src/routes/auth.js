@@ -9,49 +9,77 @@ const { createUser, verifyIdToken } = require('../config/firebase');
 const logger = require('../utils/logger');
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, phone, password, language = 'en' } = req.body;
+    const { name, email, phone, password, language = 'en', firebaseUid } = req.body;
 
-    // 1. Check MongoDB
+    // 1. Check if user exists
     const existingUser = await User.findOne({ $or: [{ email }, { phone }] });
     if (existingUser) {
       return res.status(400).json({ success: false, error: 'User already exists' });
     }
 
-    // 2. Create user in Firebase
-    const firebaseResult = await createUser({ name, email, phone, password });
-    if (!firebaseResult.success) {
-      return res.status(500).json({ 
-        success: false, 
-        error: 'Firebase user creation failed', 
-        details: firebaseResult.error 
-      });
-    }
-
-    // 3. Save in MongoDB
+    // 2. Save user in MongoDB
     const user = new User({
       name,
       email,
       phone,
       password,
       language,
-      firebaseUid: firebaseResult.uid  // save Firebase UID
+      firebaseUid, // save the UID
     });
     await user.save();
 
-    // 4. Generate JWT token
-    const token = jwt.sign(
-      { userId: user._id, email: user.email },
-      config.jwt.secret,
-      { expiresIn: config.jwt.expiresIn }
-    );
-
-    res.status(201).json({ success: true, message: 'User registered successfully', data: { user, token } });
-
+    res.status(201).json({ success: true, message: 'User registered successfully', data: { user } });
   } catch (error) {
-    logger.error('Registration error:', error);
-    res.status(500).json({ success: false, error: 'Registration failed' });
+    console.error(error);
+    res.status(500).json({ success: false, error: error.message });
   }
 });
+
+// router.post('/register', async (req, res) => {
+//   try {
+//     const { name, email, phone, password, language = 'en' } = req.body;
+
+//     // 1. Check MongoDB
+//     const existingUser = await User.findOne({ $or: [{ email }, { phone }] });
+//     if (existingUser) {
+//       return res.status(400).json({ success: false, error: 'User already exists' });
+//     }
+
+//     // 2. Create user in Firebase
+//     const firebaseResult = await createUser({ name, email, phone, password });
+//     if (!firebaseResult.success) {
+//       return res.status(500).json({ 
+//         success: false, 
+//         error: 'Firebase user creation failed', 
+//         details: firebaseResult.error 
+//       });
+//     }
+
+//     // 3. Save in MongoDB
+//     const user = new User({
+//       name,
+//       email,
+//       phone,
+//       password,
+//       language,
+//       firebaseUid: firebaseResult.uid  // save Firebase UID
+//     });
+//     await user.save();
+
+//     // 4. Generate JWT token
+//     const token = jwt.sign(
+//       { userId: user._id, email: user.email },
+//       config.jwt.secret,
+//       { expiresIn: config.jwt.expiresIn }
+//     );
+
+//     res.status(201).json({ success: true, message: 'User registered successfully', data: { user, token } });
+
+//   } catch (error) {
+//     logger.error('Registration error:', error);
+//     res.status(500).json({ success: false, error: error.message });
+//   }
+// });
 
 
 // Register/Sign up
@@ -362,17 +390,12 @@ router.put('/profile', async (req, res) => {
     const updates = req.body;
 
     // Fields that can be updated
-    const allowedUpdates = {
-      'personalInfo.name': updates.name,
-      'personalInfo.dateOfBirth': updates.dateOfBirth,
-      'personalInfo.bloodGroup': updates.bloodGroup,
-      'medicalProfile.chronicConditions': updates.chronicConditions,
-      'medicalProfile.allergies': updates.allergies,
-      'medicalProfile.emergencyContact': updates.emergencyContact,
-      'preferences.language': updates.language,
-      'preferences.notifications': updates.notifications,
-      'preferences.accessibility': updates.accessibility
-    };
+    const allowedUpdates = {};
+if (updates.name) allowedUpdates.name = updates.name;
+if (updates.email) allowedUpdates.email = updates.email;
+if (updates.phone) allowedUpdates.phone = updates.phone;
+if (updates.language) allowedUpdates.language = updates.language;
+
 
     // Remove undefined values
     Object.keys(allowedUpdates).forEach(key => {
@@ -438,7 +461,8 @@ router.post('/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
 
-    const user = await User.findOne({ 'personalInfo.email': email });
+    const user = await User.findOne({ email });
+
     
     if (!user) {
       // Don't reveal that user doesn't exist
@@ -510,7 +534,8 @@ router.post('/reset-password', async (req, res) => {
     }
 
     user.authentication.password = newPassword;
-    await user.save();
+await user.save();
+
 
     res.json({
       success: true,

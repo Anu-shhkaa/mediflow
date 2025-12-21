@@ -4,6 +4,9 @@ const helmet = require('helmet');
 const compression = require('compression');
 const morgan = require('morgan');
 const path = require('path');
+const fetch = require('node-fetch');
+
+const { loadModel, createCompletion } = require('gpt4all');
 require('dotenv').config({ path: '../.env' });
 
 
@@ -11,7 +14,8 @@ require('dotenv').config({ path: '../.env' });
 const config = require('./config/index.js');
 const logger = require('./utils/logger');
 const connectDB = require('./config/database');
-
+const MODEL_FILENAME = 'mistral-7b-instruct-v0.1.Q4_0.gguf';
+const TRANSLATE_URL = 'https://translate.terraprint.co/translate';
 // Import routes
 const authRoutes = require('./routes/auth');
 const prescriptionRoutes = require('./routes/prescription');
@@ -33,7 +37,7 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'"],
       scriptSrc: ["'self'"],
       imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'", "https://*.googleapis.com"]
+      connectSrc: ["'self'", "https://*.googleapis.com",  "https://translate.terraprint.co"]
     }
   }
 }));
@@ -82,6 +86,103 @@ app.get('/health', (req, res) => {
     }
   });
 });
+let aiModel;
+
+// --- 2. INITIALIZE AI ---
+async function initAI() {
+    console.log("⏳ Initializing Local AI (GPT4All)... This may take a minute...");
+    try {
+        aiModel = await loadModel(MODEL_FILENAME, { 
+            modelPath: './models/', 
+            verbose: true,
+            device: 'cpu' 
+        });
+        console.log("✅ AI Brain Ready! (Running Locally)");
+    } catch (error) {
+        console.error("❌ Error loading AI model:", error);
+  process.exit(1);
+    }
+}
+initAI();
+
+// --- 3. API ROUTE ---
+app.post('/api/v1/process-prescription', async (req, res) => {
+
+    try {
+        const { rawText, targetLang } = req.body;
+        console.log("📩 Request Received:", rawText);
+
+        if (!aiModel) return res.status(503).json({ error: "AI is still loading..." });
+
+        // A. THE PROMPT
+        const prompt = `
+### Instruction:
+You are a pharmacist. Extract medication details from the text below.
+Rules:
+1. Identify Name, Dosage, and Frequency.
+2. Standardize times: "1-0-1" -> "Morning, Night". "BBF" -> "Before Breakfast".
+3. Return ONLY a valid JSON array.
+
+### Input:
+${rawText}
+
+### JSON Output:
+`;
+        
+        // B. GENERATE RESPONSE
+        const response = await createCompletion(aiModel, prompt, { temp: 0.1, nPredict: 600 });
+        
+        // C. CLEAN UP JSON
+        const textOutput =
+  response.choices[0].message?.content ||
+  response.choices[0].text ||
+  '';
+
+
+        const jsonStart = textOutput.indexOf('[');
+        const jsonEnd = textOutput.lastIndexOf(']') + 1;
+        
+        let medicines = [];
+        if (jsonStart !== -1) {
+            try {
+                medicines = JSON.parse(textOutput.substring(jsonStart, jsonEnd));
+            } catch (e) { medicines = [{ name: "Error parsing", instruction: rawText }]; }
+        } else {
+             medicines = [{ name: "Parsing Error", instruction: rawText }];
+        }
+
+        // D. TRANSLATE (Optional)
+        if (targetLang && targetLang !== 'en') {
+            console.log(`🗣 Translating to ${targetLang}...`);
+            for (let med of medicines) {
+                if (med.instruction || med.frequency) {
+                    try {
+                        const transRes = await fetch(TRANSLATE_URL, {
+                            method: "POST",
+                            body: JSON.stringify({
+                                q: med.instruction || med.frequency,
+                                source: "en",
+                                target: targetLang
+                            }),
+                            headers: { "Content-Type": "application/json" }
+                        });
+                        if (!transRes.ok) throw new Error('Translation failed');
+                      const data = await transRes.json();
+
+                        med.instruction_translated = data.translatedText;
+                    } catch (e) { med.instruction_translated = med.instruction; }
+                }
+            }
+        }
+
+        res.json({ success: true, data: medicines });
+
+    } catch (error) {
+        console.error("Server Error:", error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
 
 // API documentation
 app.get('/api/v1/docs', (req, res) => {

@@ -5,6 +5,7 @@ const User = require('../models/User');
 const Medication = require('../models/Medication');
 // const AIService = require('../services/aiService');
 const TranslationService = require('../services/translationService');
+const InteractionService = require('../services/interactionService');
 const logger = require('../utils/logger');
 const AIService = {
   answerMedicationQuestion: async (question, context) => {
@@ -110,7 +111,16 @@ router.post('/ask', async (req, res) => {
     });
   }
 });
+router.post('/interactions', async (req, res) => {
+  const { medicines } = req.body;
 
+  if (!Array.isArray(medicines)) {
+    return res.status(400).json({ error: 'Invalid medicines list' });
+  }
+
+  const interactions = await InteractionService.analyze(medicines);
+  res.json({ interactions });
+});
 // Voice-based question
 router.post('/voice-ask', async (req, res) => {
   try {

@@ -11,16 +11,20 @@ export const useAuth = () => {
     });
   }, []);
 
-  const login = async (email: string, password: string) => {
-    setIsLoading(true);
-    try {
-      const response = await authService.login(email, password);
-      setUser(response.data.user);
-      return response;
-    } finally {
-      setIsLoading(false);
-    }
-  };
+ const login = async (
+  email: string,
+  password: string,
+  firebaseToken: string
+) => {
+  setIsLoading(true);
+  try {
+    const response = await authService.login(email, password, firebaseToken);
+    setUser(response.data.user);
+  } finally {
+    setIsLoading(false);
+  }
+};
+
 
   const logout = async () => {
     setIsLoading(true);

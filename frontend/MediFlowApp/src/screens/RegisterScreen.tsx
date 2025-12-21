@@ -72,33 +72,41 @@ const RegisterScreen = () => {
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
-  const handleRegister = async () => {
-    if (!validateForm()) return;
-  
-    try {
-      // 1. Create Firebase user
-      const firebaseUser = await createUserWithEmailAndPassword(auth, form.email, form.password);
-  
-      // 2. Get Firebase ID token
-      const firebaseToken = await firebaseUser.user.getIdToken();
-  
-      // 3. Prepare payload for backend
-      const payload = {
-        name: form.name,
-        email: form.email,
-        phone: form.phone,
-        password: form.password,
-        language: form.language,
-        firebaseToken, // important!
-      };
-  
-      // 4. Call backend register
-      await register(payload);
-  
-    } catch (err: any) {
-      setErrors({ general: err.message || 'Registration failed' });
-    }
-  };
+ const handleRegister = async () => {
+  if (!validateForm()) return;
+
+  try {
+    // 1. Create Firebase user
+    const firebaseUser = await createUserWithEmailAndPassword(auth, form.email.trim(), form.password);
+    const firebaseToken = await firebaseUser.user.getIdToken();
+    const firebaseUid = firebaseUser.user.uid; // save UID
+
+    // 2. Send user info to backend (MongoDB)
+    const payload = {
+      name: form.name,
+      email: form.email,
+      phone: form.phone,
+      password: form.password,
+      language: form.language,
+      firebaseUid // send the UID to backend
+    };
+
+    const res = await fetch('https://your-backend.com/api/users/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error);
+
+    console.log('User saved in MongoDB:', data.data.user);
+    
+  } catch (err: any) {
+    setErrors({ general: err.message || 'Registration failed' });
+  }
+};
+
   
 //   const handleRegister = async () => {
 //     if (!validateForm()) {

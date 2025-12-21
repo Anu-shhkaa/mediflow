@@ -88,7 +88,7 @@ export const INTERACTION_SEVERITY = {
 
 // API configuration
 export const API_CONFIG = {
-  BASE_URL: 'http://192.168.31.136/api', // <- Updated to PC LAN IP
+  BASE_URL: 'http://172.16.24.191:3000/api/v1', 
   TIMEOUT: 10000,
   RETRY_ATTEMPTS: 3,
 } as const;

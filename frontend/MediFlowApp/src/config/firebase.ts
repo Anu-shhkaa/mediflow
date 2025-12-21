@@ -12,7 +12,8 @@ export const firebaseConfig = {
   measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-TMZ0YHKFXW"
 };
 import { initializeApp } from 'firebase/app';
-import { initializeAuth, browserLocalPersistence } from 'firebase/auth';
+// @ts-ignore: getReactNativePersistence exists in the RN bundle
+import { initializeAuth, getReactNativePersistence } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
@@ -22,7 +23,7 @@ const app = initializeApp(firebaseConfig);
 export const firestore = getFirestore(app);
 export const storage = getStorage(app);
 export const auth = initializeAuth(app, {
-  persistence: browserLocalPersistence, // memory-only fallback
+  persistence: getReactNativePersistence(AsyncStorage), // ✅ correct
 });
 
 // Example: register user
